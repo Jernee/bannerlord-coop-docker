@@ -1,0 +1,43 @@
+# Bannerlord Co-op dedicated server. Configure in .env (copy .env.example), then:
+#   docker compose up -d --build && docker compose logs -f
+name: bannerlord-coop
+
+services:
+  server:
+    build: .
+    image: bannerlord-coop-server:local
+    container_name: bannerlord-coop
+    restart: unless-stopped
+    # The entrypoint sends the server its own `stop` command (it saves the world
+    # first) and waits up to STOP_TIMEOUT. Keep this a bit above STOP_TIMEOUT.
+    stop_grace_period: 2m
+
+    ports:
+      # Same port inside and out: the server is told JOIN_PORT and must also own JOIN_PORT + 1.
+      # The engine port (ENGINE_PORT) is internal and deliberately not published.
+      - "${BIND_IP:-0.0.0.0}:${JOIN_PORT:-4200}:${JOIN_PORT:-4200}/udp"
+      - "${BIND_IP:-0.0.0.0}:${JOIN_PORT_2:-4201}:${JOIN_PORT_2:-4201}/udp"
+
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      COOP_VERSION: "${COOP_VERSION:-0.1.8}"
+      UPDATE_ON_START: "${UPDATE_ON_START:-false}"
+      KEEP_ARCHIVE: "${KEEP_ARCHIVE:-false}"
+      BACKUP_ON_UPDATE: "${BACKUP_ON_UPDATE:-true}"
+      DS_ACCEPT_EULA: "${DS_ACCEPT_EULA:-false}"
+      SAVE_NAME: "${SAVE_NAME:-saveauto1}"
+      SERVER_PASSWORD: "${SERVER_PASSWORD:-}"
+      AUTOSAVE_MINUTES: "${AUTOSAVE_MINUTES:-5}"
+      REGION: "${REGION:-EU}"
+      JOIN_PORT: "${JOIN_PORT:-4200}"
+      JOIN_PORT_2: "${JOIN_PORT_2:-4201}"
+      ENGINE_PORT: "${ENGINE_PORT:-7210}"
+      STOP_TIMEOUT: "${STOP_TIMEOUT:-90}"
+      EXTRA_ARGS: "${EXTRA_ARGS:-}"
+      # MODULES is passed only when set in .env, so an unset value leaves
+      # server-config.json's module list alone.
+      MODULES: ${MODULES-__unset__}
+
+    volumes:
+      - "${DATA_PATH:-./data}:/data"

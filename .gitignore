@@ -1,0 +1,4 @@
+# Server files, saves, logs — never commit (the server is not redistributable)
+/data/
+# Operator settings (password, EULA decision)
+.env

@@ -1,0 +1,4 @@
+# Only the scripts go into the build context — never ./data (~8 GB) or .env
+*
+!Dockerfile
+!scripts/

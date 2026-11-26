@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Healthy = the co-op join socket is open. The server only binds it after the
+# world has loaded and it is serving, so this means "players can connect now".
+ss -Hlun "sport = :${JOIN_PORT:-4200}" | grep -q .
