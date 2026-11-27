@@ -283,6 +283,31 @@ if [ ! -d "$WINEPREFIX/drive_c" ]; then
   timeout 60 wineserver -w || true
 fi
 
+# --- mod-config.json --------------------------------------------------------
+# The server reads mod-config.json from the Windows Documents folder inside the
+# Wine prefix. Link it to data/CoopData/DedicatedServer/mod-config.json (as the
+# AMP template does) so it sits next to server-config.json. The file's contents
+# are yours: this only creates it from the shipped defaults when it is missing.
+MODCFG=$DATA_DIR/mod-config.json
+DOCS_DIR="$WINEPREFIX/drive_c/users/$(id -un)/Documents/Mount and Blade II Bannerlord/CoopData"
+DOCS_CFG=$DOCS_DIR/mod-config.json
+mkdir -p "$DOCS_DIR"
+if [ -f "$DOCS_CFG" ] && [ ! -L "$DOCS_CFG" ]; then
+  if [ -f "$MODCFG" ]; then
+    mv "$DOCS_CFG" "$DOCS_CFG.prefix-copy"
+    warn "found a second mod-config.json inside the Wine prefix; using $MODCFG, kept the other as ${DOCS_CFG#"$DATA_ROOT"/}.prefix-copy"
+  else
+    log "moving mod-config.json out of the Wine prefix to $MODCFG"
+    mv "$DOCS_CFG" "$MODCFG"
+  fi
+fi
+if [ ! -f "$MODCFG" ]; then
+  for src in "$SERVER_DIR/server-data/mod-config.json" "$SERVER_DIR/engine/Modules/Coop/mod-config.default.json"; do
+    if [ -f "$src" ]; then log "creating $MODCFG from the shipped defaults"; cp "$src" "$MODCFG"; break; fi
+  done
+fi
+ln -sfn "$MODCFG" "$DOCS_CFG"
+
 win_path() { printf 'Z:%s' "$1" | sed 's|/|\\|g'; }
 
 # Console: a FIFO on the server's stdin. fd 3 keeps a writer open so the server

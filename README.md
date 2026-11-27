@@ -63,6 +63,11 @@ Everything is in `.env`; see `.env.example` for the full list with comments. The
 `.env` are written into `server-config.json` on every start, so `.env` is the place to change them.
 Other keys in that file are left alone.
 
+Gameplay options (difficulty, client time controls, voice, War Sails, ...) live in
+`data/CoopData/DedicatedServer/mod-config.json` and are never touched by `.env`. It is created from
+the server's defaults on first start. Edit it there and restart the server
+(`docker compose restart`).
+
 ## Where things live
 
 ```
