@@ -51,6 +51,10 @@ PGID="${PGID:-1000}"
 # =============================================================================
 # Phase 1 — root: user mapping, ownership, privilege drop
 # =============================================================================
+# With `tty: true`, an attached Ctrl-C would become SIGINT for the whole container
+# (= stop the server). Turn the terminal's signal keys off so it is just a keystroke.
+if [ -t 0 ]; then stty -isig -echoctl 2>/dev/null || true; fi
+
 if [ "$(id -u)" = 0 ] && [ "$PUID" != 0 ]; then
   [[ $PUID =~ ^[0-9]+$ && $PGID =~ ^[0-9]+$ ]] || die "PUID/PGID must be numeric (got $PUID:$PGID)"
   groupmod -o -g "$PGID" coop
@@ -315,6 +319,14 @@ win_path() { printf 'Z:%s' "$1" | sed 's|/|\\|g'; }
 rm -f "$CONSOLE_FIFO"; mkfifo -m 0660 "$CONSOLE_FIFO"
 exec 3<>"$CONSOLE_FIFO"
 
+# Attached consoles (docker attach, Portainer/Dockge "Attach"): forward the
+# container's stdin into the same FIFO. Needs `stdin_open: true` in compose.
+# fd 4 is a copy of stdin because bash points background jobs' stdin at /dev/null.
+# Control characters (a stray Ctrl-C, arrow keys) are dropped so they can't corrupt a command.
+exec 4<&0
+sed -u -e 's/\x1b\[[0-9;?]*[A-Za-z~]//g' -e 's/\x1bO.//g' -e 's/\x1b.//g' -e 's/[[:cntrl:]]//g' <&4 >&3 2>/dev/null &
+STDIN_FWD=$!
+
 ARGS=(--no-tui --data-dir "$(win_path "$DATA_DIR")" -p "$ENGINE_PORT" --region "$REGION" --no-watchdog)
 ARGS+=("${EULA_ARGS[@]}")
 # shellcheck disable=SC2206  # word splitting is intended for EXTRA_ARGS
@@ -328,7 +340,9 @@ log "starting : wine BannerlordCoopServer.exe ${ARGS[*]}"
 log "ready when you see: [DedicatedServer] SERVING"
 
 cd "$SERVER_DIR"
-wine BannerlordCoopServer.exe "${ARGS[@]}" <&3 &
+# Wine's output goes through a pipe, never straight to a TTY: on a TTY Wine's console
+# adds cursor escape codes and wraps long lines at the terminal width.
+wine BannerlordCoopServer.exe "${ARGS[@]}" <&3 4<&- > >(exec sed -u 's/\r$//') 2>&1 &
 PID=$!
 
 KILLER=""
@@ -351,6 +365,7 @@ while :; do
   kill -0 "$PID" 2>/dev/null || break
 done
 [ -n "$KILLER" ] && kill "$KILLER" 2>/dev/null || true
+kill "$STDIN_FWD" 2>/dev/null || true
 wineserver -k 2>/dev/null || true   # reap Windows-side leftovers
 exec 3>&-
 

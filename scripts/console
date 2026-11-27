@@ -1,11 +1,48 @@
 #!/usr/bin/env bash
-# Send a command to the running server's console. Output appears in `docker compose logs`.
-#   docker compose exec server console help
-#   docker compose exec server console save
-#   docker compose exec server console say "restart in 5 minutes"
+# Server console.
+#
+#   docker compose exec server console            live console: follow the log, type commands
+#   docker compose exec server console save       send one command and return
+#   docker compose exec server console say "Restart in 5 minutes"
+#
+# Leaving the live console (Ctrl-D, `exit`, or Ctrl-C) never stops the server.
 set -euo pipefail
 FIFO=/run/coop/console
-[ "$#" -gt 0 ] || { echo "usage: console <command> [args...]   e.g. console help" >&2; exit 2; }
-[ -p "$FIFO" ] || { echo "console: server is not running (no $FIFO)" >&2; exit 1; }
-printf '%s\n' "$*" > "$FIFO"
-echo "sent: $* — see: docker compose logs --tail 50 server"
+LOG_DIR=/data/CoopData/DedicatedServer/logs
+
+[ -p "$FIFO" ] || { echo "console: the server is not running (no $FIFO)" >&2; exit 1; }
+
+# --- one-shot -----------------------------------------------------------------
+if [ "$#" -gt 0 ]; then
+  printf '%s\n' "$*" > "$FIFO"
+  echo "sent: $* — output: docker compose logs --tail 50 server"
+  exit 0
+fi
+
+# --- live console ---------------------------------------------------------------
+[ -t 0 ] || { echo "console: the live console needs a terminal — run: docker compose exec server console" >&2; exit 2; }
+
+LOG=$(find "$LOG_DIR" -maxdepth 1 -name 'coop-server-*.log' 2>/dev/null | sort | tail -1)
+[ -n "$LOG" ] || { echo "console: no server log yet in $LOG_DIR — wait a few seconds and retry" >&2; exit 1; }
+
+# Follow the server's own log (it is written live). Drop CRs and the launcher's
+# machine-readable @DS@ lines (one of them is a 100 KB command list).
+exec 5> >(sed -u -e 's/\r$//' -e '/^[^ ]*  *@DS@/d')
+tail -n 50 -F "$LOG" >&5 2>/dev/null &
+TAIL_PID=$!
+trap 'kill "$TAIL_PID" 2>/dev/null; exec 5>&-; printf "\n[console] closed — the server keeps running\n"' EXIT
+trap 'exit 0' INT TERM HUP
+
+printf '[console] live console for %s\n' "$(basename "$LOG")"
+printf '[console] type a server command (help lists them); Ctrl-D or "exit" to leave\n\n'
+sleep 0.5
+
+set -o history
+while IFS= read -r -e line; do
+  case "$line" in
+    "")         continue ;;
+    exit|quit)  break ;;
+  esac
+  history -s -- "$line"
+  printf '%s\n' "$line" > "$FIFO"
+done

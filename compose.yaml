@@ -8,6 +8,10 @@ services:
     image: bannerlord-coop-server:local
     container_name: bannerlord-coop
     restart: unless-stopped
+    # Keep stdin open with a TTY so `docker attach` / Portainer "Attach" work as a
+    # live console. Detach with Ctrl-P Ctrl-Q; Ctrl-C is disabled (never stops the server).
+    stdin_open: true
+    tty: true
     # The entrypoint sends the server its own `stop` command (it saves the world
     # first) and waits up to STOP_TIMEOUT. Keep this a bit above STOP_TIMEOUT.
     stop_grace_period: 2m

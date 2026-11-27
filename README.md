@@ -50,12 +50,34 @@ The server is ready when the log shows:
 | Start / apply `.env` changes | `docker compose up -d` |
 | Stop (saves the world first) | `docker compose stop` |
 | Follow the log | `docker compose logs -f` |
-| Server console | `docker compose exec server console help` |
+| **Live console** | `docker compose exec server console` |
 | Save now | `docker compose exec server console save` |
 | Message players | `docker compose exec server console say "Restart in 5 min"` |
 | Who's online | `docker compose exec server console players` |
 
-Console output shows up in `docker compose logs`.
+## Console
+
+**Live console** (like a game-panel console):
+
+```bash
+docker compose exec server console
+```
+
+It shows the last 50 lines of the server log, keeps following it, and sends every line you type to
+the server (`help` lists the commands). Arrow keys give you history. Leave with **Ctrl-D**, `exit`,
+or **Ctrl-C**. Leaving never stops the server.
+
+**One-off commands** for scripts or cron: `docker compose exec server console <command>`. The
+reply shows up in `docker compose logs`.
+
+**Attaching** from Portainer, Dockge or the CLI works too, because the container runs with an open
+TTY:
+
+- Portainer: *Containers → bannerlord-coop → Attach console → Connect*
+- CLI: `docker attach bannerlord-coop`
+
+Detach with **Ctrl-P Ctrl-Q**. Ctrl-C is disabled there, so it can't stop the server by accident.
+To stop the server, use `docker compose stop` or type `stop`.
 
 ## Settings
 
