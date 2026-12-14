@@ -12,9 +12,20 @@ LOG_DIR=/data/CoopData/DedicatedServer/logs
 
 [ -p "$FIFO" ] || { echo "console: the server is not running (no $FIFO)" >&2; exit 1; }
 
+newest_log() {
+  { find "$LOG_DIR" -maxdepth 1 -name 'coop-server-*.log' -printf '%T@ %p\n' 2>/dev/null || true; } \
+    | sort -n | tail -n 1 | cut -d' ' -f2-
+}
+
+# Bounded write: a FIFO whose reader has gone away (server starting, stopping or
+# wedged) would otherwise block `open()` forever and hang a cron job.
+console_send() {
+  timeout 5 bash -c 'printf "%s\n" "$1" > "$2"' _ "$1" "$FIFO"
+}
+
 # --- one-shot -----------------------------------------------------------------
 if [ "$#" -gt 0 ]; then
-  printf '%s\n' "$*" > "$FIFO"
+  console_send "$*" || { echo "console: the server is not accepting input (timed out)" >&2; exit 1; }
   echo "sent: $* — output: docker compose logs --tail 50 server"
   exit 0
 fi
@@ -22,19 +33,19 @@ fi
 # --- live console ---------------------------------------------------------------
 [ -t 0 ] || { echo "console: the live console needs a terminal — run: docker compose exec server console" >&2; exit 2; }
 
-LOG=$(find "$LOG_DIR" -maxdepth 1 -name 'coop-server-*.log' 2>/dev/null | sort | tail -1)
+LOG=$(newest_log)
 [ -n "$LOG" ] || { echo "console: no server log yet in $LOG_DIR — wait a few seconds and retry" >&2; exit 1; }
+
+printf '[console] live console for %s\n' "$(basename "$LOG")"
+printf '[console] type a server command (help lists them); Ctrl-D or "exit" to leave\n\n'
 
 # Follow the server's own log (it is written live). Drop CRs and the launcher's
 # machine-readable @DS@ lines (one of them is a 100 KB command list).
 exec 5> >(sed -u -e 's/\r$//' -e '/^[^ ]*  *@DS@/d')
 tail -n 50 -F "$LOG" >&5 2>/dev/null &
 TAIL_PID=$!
-trap 'kill "$TAIL_PID" 2>/dev/null; exec 5>&-; printf "\n[console] closed — the server keeps running\n"' EXIT
+trap 'kill "$TAIL_PID" 2>/dev/null || true; exec 5>&-; printf "\n[console] closed — the server keeps running\n"' EXIT
 trap 'exit 0' INT TERM HUP
-
-printf '[console] live console for %s\n' "$(basename "$LOG")"
-printf '[console] type a server command (help lists them); Ctrl-D or "exit" to leave\n\n'
 sleep 0.5
 
 set -o history
@@ -44,5 +55,5 @@ while IFS= read -r -e line; do
     exit|quit)  break ;;
   esac
   history -s -- "$line"
-  printf '%s\n' "$line" > "$FIFO"
+  console_send "$line" || echo "console: server is not accepting input" >&2
 done
