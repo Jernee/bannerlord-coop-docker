@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
 # Healthy = the co-op join socket is open. The server only binds it after the
 # world has loaded and it is serving, so this means "players can connect now".
+#
+# Limits worth knowing:
+# - only JOIN_PORT is checked. The server does not bind JOIN_PORT_2 (that port is
+#   for the client side of the pair), so it is published but never health-checked.
+# - a hung or deadlocked server keeps its socket bound and still looks healthy.
+#   Docker does not restart unhealthy containers by itself either.
 ss -Hlun "sport = :${JOIN_PORT:-4200}" | grep -q .
